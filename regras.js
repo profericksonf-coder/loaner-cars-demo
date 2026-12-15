@@ -2,7 +2,7 @@
    O banco repete as mesmas regras (função act): a tela nunca é a única trava. */
 (function (raiz) {
   'use strict';
-  var PERMISSOES = ['lend', 'takeBack', 'repair', 'editCar', 'history'];
+  var PERMISSOES = ['lend', 'takeBack', 'repair', 'editCar', 'editLoan', 'history'];
   var FOTOS = ['lf', 'rf', 'lr', 'rr', 'dash'];
   var FOTOS_EXTRA = ['x1', 'x2', 'wash', 'receipt'];
   var COMBUSTIVEL = ['E', '1/8', '1/4', '3/8', '1/2', '5/8', '3/4', '7/8', 'F'];
@@ -54,15 +54,17 @@
     return p + (n + 1);
   }
 
-  function checarRegistro(d, agora, pessoas) {
+  function checarRegistro(d, agora, pessoas, folga) {
     var at = new Date(d.at);
     if (!d.at || isNaN(at)) return erro('errDate', 'at');
     if (at.getTime() > agora + 60000) return erro('errFuture', 'at');
-    if (milhas(d.miles) === null) return erro('errMiles', 'miles');
+    if (milhas(d.miles) === null && !(folga && !texto(d.miles))) return erro('errMiles', 'miles');
     if (COMBUSTIVEL.indexOf(d.fuel) < 0) return erro('errFuel', 'fuel');
     var p = achar(pessoas, d.repId);
     if (!p || !p.active) return erro('errRep', 'repId');
-    if (!FOTOS.every(function (f) { return d.photos && d.photos[f]; })) return erro('errPhotos', 'photos');
+    // Carro que quebrou pode voltar sem fotos (guincho); as que vierem têm de ter nome de foto válido.
+    if (folga ? Object.keys(d.photos || {}).some(function (f) { return FOTOS.concat(FOTOS_EXTRA).indexOf(f) < 0; })
+      : !FOTOS.every(function (f) { return d.photos && d.photos[f]; })) return erro('errPhotos', 'photos');
     return null;
   }
   function registroDe(d) {
@@ -71,10 +73,16 @@
   }
 
   var PRECISA = { lend: 'lend', takeBack: 'takeBack', sendRepair: 'repair', endRepair: 'repair',
-    editCar: 'editCar', addCar: 'editCar', setPerm: 'team', setActive: 'team', addUser: 'team', newCode: 'team' };
+    editCar: 'editCar', addCar: 'editCar', editLoan: 'editLoan', setPerm: 'team', setActive: 'team', addUser: 'team', newCode: 'team' };
+
+  // Telefone e cidade: só a administradora e quem LANÇOU a entrega no app (não o "Delivered by"); o banco aplica a mesma regra.
+  function veContato(ator, loan) {
+    return !!ator && ator.active && (ator.role === 'admin' || (!!loan.createdBy && loan.createdBy === ator.id));
+  }
+  function fuso(v) { var t = new Date(v).getTime(); return isNaN(t) ? null : t; }
 
   var ACOES = {
-    lend: function (e, d, agora) {
+    lend: function (e, d, agora, ator) {
       var car = achar(e.cars, d.carId);
       if (!car) return erro('errCar');
       if (situacao(e, car) !== 'ready') return erro('errNotReady');
@@ -82,22 +90,80 @@
       var falha = checarRegistro(d, agora, e.users);
       if (falha) return falha;
       var loan = { id: novoId('l', e.loans), carId: car.id, customer: texto(d.customer), phone: texto(d.phone, 30),
-        custCar: texto(d.custCar), custCity: texto(d.custCity, 60), job: texto(d.job, 30), out: registroDe(d), in: null };
+        custCar: texto(d.custCar), custCity: texto(d.custCity, 60), job: texto(d.job, 30), createdBy: ator.id, out: registroDe(d), in: null };
       e.loans.push(loan);
       car.miles = Math.max(car.miles, loan.out.miles);
       return { ok: true, id: loan.id, info: { unit: car.unit, who: loan.customer } };
     },
-    takeBack: function (e, d, agora) {
+    takeBack: function (e, d, agora, ator) {
       var loan = achar(e.loans, d.loanId);
       if (!loan || loan.in) return erro('errClosed');
-      var falha = checarRegistro(d, agora, e.users);
+      var car = achar(e.cars, loan.carId), conserto = d.toRepair === true;
+      if (conserto) {
+        if (!pode(ator, 'repair')) return erro('errPerm');
+        if (!texto(d.repairNote)) return erro('errNote', 'repairNote');
+        if (car.repair) return erro('errNotReady');
+      }
+      var falha = checarRegistro(d, agora, e.users, conserto);
       if (falha) return falha;
       if (new Date(d.at) < new Date(loan.out.at)) return erro('errBefore', 'at');
-      if (loan.out.miles !== null && milhas(d.miles) < loan.out.miles) return erro('errMilesLess', 'miles');
-      var car = achar(e.cars, loan.carId);
+      var m = milhas(d.miles);
+      if (loan.out.miles !== null && m !== null && m < loan.out.miles) return erro('errMilesLess', 'miles');
       loan.in = registroDe(d);
-      car.miles = Math.max(car.miles, loan.in.miles);
-      return { ok: true, id: loan.id, info: { unit: car.unit, who: loan.customer } };
+      loan.in.toRepair = conserto;
+      if (m !== null) car.miles = Math.max(car.miles, m);
+      var info = { unit: car.unit, who: loan.customer };
+      if (conserto) {
+        car.repair = { note: texto(d.repairNote, 300), since: new Date(agora).toISOString() };
+        info.toRepair = true; info.note = car.repair.note;
+      }
+      return { ok: true, id: loan.id, info: info };
+    },
+    editLoan: function (e, d, agora, ator) {
+      var loan = achar(e.loans, d.loanId);
+      if (!loan) return erro('errLoan');
+      var carAntes = achar(e.cars, loan.carId), novo = carAntes;
+      if (texto(d.carId)) { novo = achar(e.cars, d.carId); if (!novo) return erro('errCar', 'carId'); }
+      if (!texto(d.customer)) return erro('errCustomer', 'customer');
+      var outAt = fuso(d.outAt);
+      if (outAt === null) return erro('errDate', 'outAt');
+      if (outAt > agora + 60000) return erro('errFuture', 'outAt');
+      var outMi = milhas(d.outMiles);
+      if (outMi === null && (texto(d.outMiles) || !loan.legacy)) return erro('errMiles', 'outMiles');
+      if (COMBUSTIVEL.indexOf(d.outFuel) < 0) return erro('errFuel', 'outFuel');
+      var inAt = null, inMi = null, inFuel = null, inNotes = null;
+      if (loan.in) {
+        inAt = fuso(d.inAt);
+        if (inAt === null) return erro('errDate', 'inAt');
+        if (inAt > agora + 60000) return erro('errFuture', 'inAt');
+        if (inAt < outAt) return erro('errBefore', 'inAt');
+        inMi = milhas(d.inMiles);
+        if (inMi === null && (texto(d.inMiles) || !loan.in.toRepair)) return erro('errMiles', 'inMiles');
+        if (COMBUSTIVEL.indexOf(d.inFuel) < 0) return erro('errFuel', 'inFuel');
+        inNotes = texto(d.inNotes, 500);
+      }
+      if (outMi !== null && inMi !== null && inMi < outMi) return erro('errMilesLess', 'inMiles');
+      if (novo.id !== carAntes.id && !loan.in && situacao(e, novo) !== 'ready') return erro('errNotReady', 'carId');
+      var ve = veContato(ator, loan);
+      var campos = [['customer', loan.customer, texto(d.customer)], ['car', carAntes.unit, novo.unit],
+        ['phone', loan.phone || '', ve ? texto(d.phone, 30) : loan.phone || ''], ['custCity', loan.custCity || '', ve ? texto(d.custCity, 60) : loan.custCity || ''],
+        ['custCar', loan.custCar || '', texto(d.custCar)], ['job', loan.job || '', texto(d.job, 30)],
+        ['outAt', loan.out.at, new Date(outAt).toISOString()], ['outMiles', loan.out.miles, outMi],
+        ['outFuel', loan.out.fuel, d.outFuel], ['outNotes', loan.out.notes || '', texto(d.outNotes, 500)]];
+      if (loan.in) campos.push(['inAt', loan.in.at, new Date(inAt).toISOString()], ['inMiles', loan.in.miles, inMi],
+        ['inFuel', loan.in.fuel, d.inFuel], ['inNotes', loan.in.notes || '', inNotes]);
+      var mudou = campos.filter(function (c) { return /At$/.test(c[0]) ? fuso(c[1]) !== fuso(c[2]) : c[1] !== c[2]; }).map(function (c) {
+        // Telefone e cidade são privados: o histórico só diz que mudaram.
+        return c[0] === 'phone' || c[0] === 'custCity' ? { f: c[0] } : { f: c[0], from: c[1], to: c[2] };
+      });
+      if (!mudou.length) return erro('errNothing');
+      loan.carId = novo.id; loan.customer = texto(d.customer); loan.custCar = texto(d.custCar); loan.job = texto(d.job, 30);
+      if (ve) { loan.phone = texto(d.phone, 30); loan.custCity = texto(d.custCity, 60); }
+      loan.out.at = new Date(outAt).toISOString(); loan.out.miles = outMi; loan.out.fuel = d.outFuel; loan.out.notes = texto(d.outNotes, 500);
+      if (loan.in) { loan.in.at = new Date(inAt).toISOString(); loan.in.miles = inMi; loan.in.fuel = d.inFuel; loan.in.notes = inNotes; }
+      // Milhas do carro só sobem; o carro antigo não é mexido (o valor de antes é desconhecido).
+      novo.miles = Math.max(novo.miles || 0, outMi || 0, inMi || 0);
+      return { ok: true, id: loan.id, info: { unit: novo.unit, who: loan.customer, changes: mudou } };
     },
     sendRepair: function (e, d, agora) {
       var car = achar(e.cars, d.carId);
@@ -179,7 +245,7 @@
     var ator = achar(estado.users, atorId);
     if (!Object.prototype.hasOwnProperty.call(PRECISA, acao) || !pode(ator, PRECISA[acao])) return erro('errPerm');
     var e = JSON.parse(JSON.stringify(estado));
-    var r = ACOES[acao](e, d, agora);
+    var r = ACOES[acao](e, d, agora, ator);
     if (!r.ok) return r;
     e.log.push({ at: new Date(agora).toISOString(), byId: ator.id, action: acao, info: r.info });
     return { ok: true, estado: e, id: r.id };
@@ -187,5 +253,5 @@
 
   raiz.Regras = { PERMISSOES: PERMISSOES, FOTOS: FOTOS, FOTOS_EXTRA: FOTOS_EXTRA, COMBUSTIVEL: COMBUSTIVEL,
     pode: pode, achar: achar, emprestimoAberto: emprestimoAberto, situacao: situacao, diasFora: diasFora,
-    oleo: oleo, milhas: milhas, aplicar: aplicar };
+    oleo: oleo, milhas: milhas, veContato: veContato, aplicar: aplicar };
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -182,5 +182,6 @@ fieldset .bt { margin-top: 14px; } .sub { margin: 22px 0 8px; font-size: 15px; f
   .acoes .bt { flex: 1 1 100%; min-height: 48px; } .equipe { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.campo[hidden] { display: none; }
 
 .demo { margin: 0; padding: 7px 12px; background: #1F5FBF; color: #fff; text-align: center; font-size: 13px; font-weight: 600; }

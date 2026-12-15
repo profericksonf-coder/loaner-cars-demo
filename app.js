@@ -96,7 +96,7 @@
     if (!r.ok) { console.warn('[httd] ação recusada:', acao, r.erro); return r; }
     try {
       var envio = Object.assign({}, d);
-      if (d.at) envio.at = new Date(d.at).toISOString();
+      ['at', 'outAt', 'inAt'].forEach(function (k) { if (d[k]) envio[k] = new Date(d[k]).toISOString(); });
       if (d.photos) envio.photos = await enviarFotos(d.photos);
       if (d.photo instanceof File) envio.photo = (await enviarFotos({ photo: d.photo })).photo;
       r = await B.agir(acao, envio);
@@ -338,8 +338,10 @@
     if (!l) return telaNada('loans');
     var c = carro(l.carId);
     return moldura('loans', [elo('← ' + t('loans'), 'loans', 'voltar'),
-      h('div', { class: 'titulo' }, h('h1', { tabindex: '-1' }, l.customer), !l.in && R.pode(eu(), 'takeBack') && elo(t('takeBack'), 'return/' + id)),
-      h('p', { class: 'resumo' }, h('b', {}, dias(l)), l.in && l.out.miles !== null && h('span', {}, t('driven', { n: num(l.in.miles - l.out.miles) }))),
+      h('div', { class: 'titulo' }, h('h1', { tabindex: '-1' }, l.customer),
+        h('div', { class: 'acoes' }, !l.in && R.pode(eu(), 'takeBack') && elo(t('takeBack'), 'return/' + id), R.pode(eu(), 'editLoan') && elo(t('editLoan'), 'editloan/' + id, 'bt sec'))),
+      h('p', { class: 'resumo' }, h('b', {}, dias(l)), l.in && l.out.miles !== null && l.in.miles !== null && h('span', {}, t('driven', { n: num(l.in.miles - l.out.miles) })),
+        l.in && l.in.toRepair && h('span', {}, t('sendRepair'))),
       ficha([[t('unit'), h('a', { href: '#/car/' + c.id }, c.unit + ' · ' + c.model)], [t('phone'), l.phone], [t('custCity'), l.custCity], [t('custCar'), l.custCar], [t('job'), l.job]]),
       h('div', { class: 'lados' }, lado(t('goingOut'), l.out, t('repOut')), lado(t('comingBack'), l.in, t('repIn')))]);
   }
@@ -423,10 +425,45 @@
     var l = R.achar(estado.loans, id), fotos = {};
     if (!l || l.in || !R.pode(eu(), 'takeBack')) return telaNada('loans');
     var c = carro(l.carId);
+    // Carro que quebrou com o cliente: fecha o empréstimo e já vai para o conserto (milhas e fotos opcionais).
+    var nota = campo('repairNote', t('repairNote'), h('textarea', { rows: 3, maxlength: 300 }), true), ajuda = h('p', { class: 'dica', role: 'status' });
+    var chk = h('input', { type: 'checkbox', role: 'switch', name: 'toRepair', on: { change: function () {
+      nota.hidden = !chk.checked; ajuda.textContent = chk.checked ? t('brokeHelp') : '';
+    } } });
+    nota.hidden = true;
+    var quebrou = R.pode(eu(), 'repair') && !c.repair && [h('div', { class: 'campo largo' }, h('label', { class: 'chave' }, h('span', {}, t('brokeDown')), chk), ajuda), nota];
     return formulario('loans', 'loan/' + id, t('takeBack'), [resumoCarro(c),
       h('p', { class: 'nota' }, l.customer + ' · ' + dias(l) + ' · ' + t('goingOut') + ': ' + mi(l.out.miles) + ', ' + t('fuel').toLowerCase() + ' ' + l.out.fuel),
-      h('div', { class: 'campos' }, camposRegistro(c, t('repIn'), fotos))], t('takeBack'), async function (d) {
+      h('div', { class: 'campos' }, quebrou, camposRegistro(c, t('repIn'), fotos))], t('takeBack'), async function (d) {
+      d.toRepair = d.toRepair === 'on';
+      if (!d.toRepair) delete d.repairNote;
       var r = await fazer('takeBack', Object.assign(d, { loanId: id, photos: fotos })); if (r.ok) ir('loan/' + id); return r;
+    });
+  }
+  function paraLocal(iso) { var d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); }
+  function escolha(opcoes, atual) {
+    return opcoes.map(function (o) { return h('option', { value: o[0], selected: o[0] === atual }, o[1]); });
+  }
+  function telaEditarEmprestimo(id) {
+    var l = R.achar(estado.loans, id);
+    if (!l || !R.pode(eu(), 'editLoan')) return telaNada('loans');
+    var carros = estado.cars.filter(function (c) { return c.id === l.carId || l.in || R.situacao(estado, c) === 'ready'; })
+      .sort(function (a, b) { return a.unit.localeCompare(b.unit, 'en', { numeric: true }); });
+    var comb = R.COMBUSTIVEL.map(function (x) { return [x, x]; });
+    var lados = [campo('outAt', t('goingOut') + ': ' + t('when'), h('input', { type: 'datetime-local', value: paraLocal(l.out.at), max: agoraLocal() })),
+      campo('outMiles', t('goingOut') + ': ' + t('miles'), entrada(l.out.miles, { inputmode: 'numeric', maxlength: 9 })),
+      campo('outFuel', t('goingOut') + ': ' + t('fuel'), h('select', {}, escolha(comb, l.out.fuel))),
+      campo('outNotes', t('goingOut') + ': ' + t('notes'), h('textarea', { rows: 3, maxlength: 500 }, l.out.notes), true)];
+    if (l.in) lados.push(campo('inAt', t('comingBack') + ': ' + t('when'), h('input', { type: 'datetime-local', value: paraLocal(l.in.at), max: agoraLocal() })),
+      campo('inMiles', t('comingBack') + ': ' + t('miles'), entrada(l.in.miles, { inputmode: 'numeric', maxlength: 9 })),
+      campo('inFuel', t('comingBack') + ': ' + t('fuel'), h('select', {}, escolha(comb, l.in.fuel))),
+      campo('inNotes', t('comingBack') + ': ' + t('notes'), h('textarea', { rows: 3, maxlength: 500 }, l.in.notes), true));
+    var contato = R.veContato(eu(), l) ? [campo('phone', t('phone'), entrada(l.phone, { type: 'tel', maxlength: 30 })), campo('custCity', t('custCity'), entrada(l.custCity, { maxlength: 60 }))] : [];
+    return formulario('loans', 'loan/' + id, t('editLoan'), h('div', { class: 'campos' },
+      campo('carId', t('car'), h('select', {}, escolha(carros.map(function (c) { return [c.id, c.unit + ' · ' + c.model + ' · ' + c.plate]; }), l.carId))),
+      campo('customer', t('customer'), entrada(l.customer)), contato, campo('custCar', t('custCar'), entrada(l.custCar)), campo('job', t('job'), entrada(l.job, { maxlength: 30 })),
+      lados), t('saveLoan'), async function (d) {
+      var r = await fazer('editLoan', Object.assign(d, { loanId: id })); if (r.ok) ir('loan/' + id); return r;
     });
   }
   function telaConserto(id) {
@@ -460,9 +497,14 @@
       if (d !== dia) { dia = d; grupos.push([d, []]); }
       var liga = x.action === 'setPerm' || x.action === 'setActive', inf = Object.assign({}, x.info);
       if (inf.perm) inf.perm = t('p_' + inf.perm);
-      var mud = (x.info.changes || []).map(function (m) { return m.f === 'photo' ? t('photo') : t(m.f) + ': ' + (m.from == null ? '–' : m.from) + ' → ' + (m.to == null ? '–' : m.to); }).join('; ');
+      var mud = (x.info.changes || []).map(function (m) {
+        if (m.f === 'photo') return t('photo');
+        if (!('from' in m) && !('to' in m)) return t(m.f); // telefone e cidade: só se diz que mudaram
+        var v = /At$/.test(m.f) ? function (z) { return z == null ? '–' : data(z, true); } : function (z) { return z == null ? '–' : z; };
+        return t(m.f) + ': ' + v(m.from) + ' → ' + v(m.to);
+      }).join('; ');
       grupos[grupos.length - 1][1].push(h('li', {}, h('time', { datetime: x.at }, new Date(x.at).toLocaleTimeString(local(), { hour: 'numeric', minute: '2-digit' })),
-        h('span', {}, h('b', {}, nome(x.byId)), ' ' + t('l_' + x.action + (liga ? (x.info.on ? 'On' : 'Off') : ''), inf) + (mud ? ' (' + mud + ')' : ''))));
+        h('span', {}, h('b', {}, nome(x.byId)), ' ' + t('l_' + x.action + (x.info.toRepair ? 'Repair' : '') + (liga ? (x.info.on ? 'On' : 'Off') : ''), inf) + (mud ? ' (' + mud + ')' : ''))));
     });
     return moldura('history', [h('h1', { tabindex: '-1' }, t('history')), h('p', { class: 'nota' }, t('histSub')),
       grupos.length ? grupos.map(function (g) { return h('section', {}, h('h2', {}, g[0]), h('ul', { class: 'diario' }, g[1])); }) : h('p', { class: 'vazio' }, t('noHist'))]);
@@ -512,7 +554,7 @@
   function telaNada(aba) { return moldura(aba, [h('h1', { tabindex: '-1' }, t('notFound')), elo(t('cars'), 'cars')]); }
 
   // ---------- caminho ----------
-  var ROTAS = { cars: telaCarros, car: telaCarro, loans: telaEmprestimos, loan: telaEmprestimo, lend: telaSaida, 'return': telaVolta,
+  var ROTAS = { cars: telaCarros, car: telaCarro, loans: telaEmprestimos, loan: telaEmprestimo, editloan: telaEditarEmprestimo, lend: telaSaida, 'return': telaVolta,
     repair: telaConserto, edit: telaEditar, newcar: function () { return telaEditar(null); }, history: telaHistorico, team: telaEquipe, newuser: telaNovaPessoa, code: telaConvite };
   var rotaAntes = null;
   function desenhar() {

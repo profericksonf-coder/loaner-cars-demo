@@ -21,6 +21,11 @@
     carregar: async function () {
       var e = copia(dados);
       e.users.forEach(function (u) { u.authId = u.id; });
+      // Mesma regra do banco: telefone e cidade só para a administradora e para quem entregou o carro.
+      var eu = e.users.find(function (u) { return u.id === uid; });
+      dados.loans.forEach(function (l, i) {
+        if (!R.veContato(eu, l)) { e.loans[i].phone = ''; e.loans[i].custCity = ''; }
+      });
       return e;
     },
     agir: async function (acao, d) {

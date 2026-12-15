@@ -27,7 +27,7 @@
     cars[4].repair = { note: 'Front brake pads', since: ha(3) };
     cars[10].repair = { note: 'Windshield crack', since: ha(1) };
     function loan(n, carId, customer, custCar, out, volta) {
-      return { id: 'l' + n, carId: carId, customer: customer, custCity: 'Sample City, TX', phone: '(555) 555-010' + n, custCar: custCar, job: 'D-10' + n, out: out, in: volta || null };
+      return { id: 'l' + n, carId: carId, customer: customer, custCity: 'Sample City, TX', phone: '(555) 555-010' + n, custCar: custCar, job: 'D-10' + n, createdBy: { 1: 'p2', 2: 'p3', 3: 'p3', 4: 'p2', 5: 'p2', 6: 'p3' }[n], out: out, in: volta || null };
     }
     function linha(dias, action, info) { return { at: ha(dias), byId: 'p1', action: action, info: info }; }
     return {

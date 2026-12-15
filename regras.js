@@ -18,8 +18,10 @@
     return e.loans.find(function (l) { return l.carId === carId && !l.in; });
   }
   // A situação é calculada, nunca digitada: carro com empréstimo aberto está fora.
+  // Carro vendido (aposentado) tem situação própria: não está pronto, nem fora, nem em conserto.
   function situacao(e, car) {
     if (emprestimoAberto(e, car.id)) return 'out';
+    if (car.retiredAt) return 'retired';
     return car.repair ? 'repair' : 'ready';
   }
   function diasFora(loan, agora) {
@@ -73,7 +75,7 @@
   }
 
   var PRECISA = { lend: 'lend', takeBack: 'takeBack', sendRepair: 'repair', endRepair: 'repair',
-    editCar: 'editCar', addCar: 'editCar', editLoan: 'editLoan', setPerm: 'team', setActive: 'team', addUser: 'team', newCode: 'team' };
+    editCar: 'editCar', addCar: 'editCar', editLoan: 'editLoan', retireCar: 'team', unretireCar: 'team', setPerm: 'team', setActive: 'team', addUser: 'team', newCode: 'team' };
 
   // Telefone e cidade: só a administradora e quem LANÇOU a entrega no app (não o "Delivered by"); o banco aplica a mesma regra.
   function veContato(ator, loan) {
@@ -85,6 +87,7 @@
     lend: function (e, d, agora, ator) {
       var car = achar(e.cars, d.carId);
       if (!car) return erro('errCar');
+      if (car.retiredAt) return erro('errRetired');
       if (situacao(e, car) !== 'ready') return erro('errNotReady');
       if (!texto(d.customer)) return erro('errCustomer', 'customer');
       var falha = checarRegistro(d, agora, e.users);
@@ -143,6 +146,7 @@
         inNotes = texto(d.inNotes, 500);
       }
       if (outMi !== null && inMi !== null && inMi < outMi) return erro('errMilesLess', 'inMiles');
+      if (novo.id !== carAntes.id && novo.retiredAt) return erro('errRetired', 'carId'); // trocar PARA carro aposentado, nunca
       if (novo.id !== carAntes.id && !loan.in && situacao(e, novo) !== 'ready') return erro('errNotReady', 'carId');
       var ve = veContato(ator, loan);
       var campos = [['customer', loan.customer, texto(d.customer)], ['car', carAntes.unit, novo.unit],
@@ -168,6 +172,7 @@
     sendRepair: function (e, d, agora) {
       var car = achar(e.cars, d.carId);
       if (!car) return erro('errCar');
+      if (car.retiredAt) return erro('errRetired');
       if (situacao(e, car) !== 'ready') return erro('errNotReady');
       if (!texto(d.note)) return erro('errNote', 'note');
       car.repair = { note: texto(d.note, 300), since: new Date(agora).toISOString() };
@@ -177,6 +182,23 @@
       var car = achar(e.cars, d.carId);
       if (!car || !car.repair) return erro('errCar');
       car.repair = null;
+      return { ok: true, id: car.id, info: { unit: car.unit } };
+    },
+    // Aposentar = o carro foi vendido: sai da lista, mas nada é apagado. Só a administradora ('team').
+    retireCar: function (e, d, agora) {
+      var car = achar(e.cars, d.carId);
+      if (!car) return erro('errCar');
+      if (car.retiredAt) return erro('errRetired');
+      if (emprestimoAberto(e, car.id)) return erro('errNotReady'); // com cliente: primeiro tem que ser recebido
+      var nota = texto(d.note, 200);
+      car.retiredAt = new Date(agora).toISOString(); car.retiredNote = nota || null;
+      return { ok: true, id: car.id, info: nota ? { unit: car.unit, note: nota } : { unit: car.unit } };
+    },
+    unretireCar: function (e, d) {
+      var car = achar(e.cars, d.carId);
+      if (!car) return erro('errCar');
+      if (!car.retiredAt) return erro('errNothing');
+      car.retiredAt = null; car.retiredNote = null;
       return { ok: true, id: car.id, info: { unit: car.unit } };
     },
     addCar: function (e, d) { return salvarCarro(e, d, null); },

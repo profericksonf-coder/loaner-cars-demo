@@ -80,6 +80,16 @@
     inFuel: ['Fuel back', 'Gasolina de regreso'], inNotes: ['Notes back', 'Notas de regreso'],
     brokeDown: ['Car broke down — send to repair', 'El carro se averió — enviar a reparación'],
     brokeHelp: ['Miles and photos are optional for a car that broke down (it may be on a tow truck).', 'Las millas y las fotos son opcionales si el carro se averió (puede estar en la grúa).'],
+    retire: ['Retire car (sold)', 'Dar de baja el carro (vendido)'], unretire: ['Undo retire', 'Deshacer la baja'],
+    retired: ['Retired', 'Dados de baja'], retiredSince: ['Retired {d}', 'De baja desde {d}'],
+    retireHelp: ['Use this when the car was sold. It leaves the main list, but nothing is deleted: its loans and history stay. You can undo it.',
+      'Úsalo cuando el carro se vendió. Sale de la lista principal, pero no se borra nada: sus préstamos y su historial se quedan. Puedes deshacerlo.'],
+    retireNote: ['Note (optional, for example who bought it)', 'Nota (opcional, por ejemplo quién lo compró)'],
+    noRetired: ['No retired cars.', 'No hay carros dados de baja.'],
+    d_retireCar: ['Car retired', 'Carro dado de baja'], d_unretireCar: ['Car back on the list', 'Carro de vuelta en la lista'],
+    l_retireCar: ['retired unit {unit} (sold){note}', 'dio de baja la unidad {unit} (vendida){note}'],
+    l_unretireCar: ['put unit {unit} back on the list', 'devolvió la unidad {unit} a la lista'],
+    errRetired: ['This car was sold and is retired. Undo the retirement first.', 'Este carro se vendió y está dado de baja. Deshaz la baja primero.'],
     errLoan: ['This loan was not found.', 'No se encontró este préstamo.'],
     errPerm: ['Your account cannot do this. Ask the administrator.', 'Tu cuenta no puede hacer esto. Pídelo a la administradora.'],
     errCar: ['This car was not found.', 'No se encontró este carro.'], errNotReady: ['This car is not ready to go out.', 'Este carro no está listo para salir.'],
@@ -105,6 +115,9 @@
     errCode: ['This username and code do not match, or the code expired. Ask for a new one.', 'El usuario y el código no coinciden, o el código venció. Pide uno nuevo.'],
     errPassword: ['Use at least 8 characters.', 'Usa al menos 8 caracteres.'], errAgain: ['The two passwords are different.', 'Las dos contraseñas son distintas.'],
     errPhotoRead: ['One of the photos could not be read. Take it again.', 'No se pudo leer una de las fotos. Tómala otra vez.'],
+    oilShort: ['Next oil', 'Próx. aceite'], outSince: ['Out since {d}', 'Fuera desde {d}'],
+    custBlock: ['Customer’s car', 'Carro del cliente'], ourBlock: ['Our car', 'Nuestro carro'],
+    noInfo: ['No customer car details recorded.', 'No hay datos del carro del cliente.'],
     notFound: ['This page does not exist.', 'Esta página no existe.']
   };
 })(typeof self !== 'undefined' ? self : globalThis);

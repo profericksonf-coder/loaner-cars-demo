@@ -21,6 +21,8 @@
     all: ['All', 'Todos'], ready: ['Ready', 'Listos'], out: ['With customer', 'Con cliente'], repair: ['In repair', 'En reparación'],
     ready1: ['Ready', 'Listo'],
     reserved: ['Reserved', 'Reservados'], reserved1: ['Reserved', 'Reservado'], reserve: ['Reserve', 'Reservar'], cancelReservation: ['Cancel reservation', 'Cancelar la reserva'],
+    handOutCar: ['Hand out a car', 'Entregar un carro'], reserveCarBtn: ['Reserve a car', 'Reservar un carro'],
+    chooseCar: ['Choose a car', 'Elige un carro'], noCarsReady: ['No cars ready', 'No hay carros listos'], reservedFor: ['Reserved: {who}', 'Reservado: {who}'],
     reservedBlock: ['Reserved for', 'Reservado para'], reservedOn: ['Reserved on', 'Reservado el'], expectedOut: ['Expected out {d}', 'Salida prevista {d}'],
     expectedDay: ['Expected date out', 'Fecha prevista de salida'],
     expectedOutLabel: ['Expected date out (optional)', 'Fecha prevista de salida (opcional)'],

@@ -214,5 +214,6 @@ fieldset .bt { margin-top: 14px; } .sub { margin: 22px 0 8px; font-size: 15px; f
 .bloco h2::before { content: ''; width: 5px; height: 20px; border-radius: 3px; background: var(--marca); }
 .b-nosso h2::before { background: var(--cinza); }
 .bloco .ficha { margin: 0; }
+.titulo { flex-wrap: wrap; } .titulo .acoes { margin: 0; justify-content: flex-end; } .dep .resumo { margin-top: 0; }
 
 .demo { margin: 0; padding: 7px 12px; background: #1F5FBF; color: #fff; text-align: center; font-size: 13px; font-weight: 600; }

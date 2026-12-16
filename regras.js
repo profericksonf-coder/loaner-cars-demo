@@ -26,6 +26,12 @@
     if (car.repair) return 'repair';
     return car.reservedAt ? 'reserved' : 'ready';
   }
+  // Carros que podem ser escolhidos numa caixa de seleção: entregar = pronto ou reservado; reservar = só pronto. Ordem por unidade.
+  function carrosPara(e, acao) {
+    var ok = acao === 'lend' ? ['ready', 'reserved'] : ['ready'];
+    return e.cars.filter(function (c) { return ok.indexOf(situacao(e, c)) >= 0; })
+      .sort(function (a, b) { return String(a.unit).localeCompare(String(b.unit), 'en', { numeric: true }); });
+  }
   function limparReserva(car) {
     car.reservedAt = null; car.reservedBy = null; car.reservedCustomer = null; car.reservedJob = null; car.reservedFor = null; car.reservedNote = null;
   }
@@ -91,7 +97,7 @@
   var ACOES = {
     lend: function (e, d, agora, ator) {
       var car = achar(e.cars, d.carId);
-      if (!car) return erro('errCar');
+      if (!car) return erro('errCar', 'carId');
       if (car.retiredAt) return erro('errRetired');
       if (['ready', 'reserved'].indexOf(situacao(e, car)) < 0) return erro('errNotReady'); // reservado pode sair: é o cliente chegando
       if (!texto(d.customer)) return erro('errCustomer', 'customer');
@@ -212,7 +218,7 @@
     // Reservar: só carro pronto. Guarda cliente, job, data prevista e observação (sem telefone); quem tem 'lend' reserva e cancela.
     reserveCar: function (e, d, agora, ator) {
       var car = achar(e.cars, d.carId);
-      if (!car) return erro('errCar');
+      if (!car) return erro('errCar', 'carId');
       if (car.retiredAt) return erro('errRetired');
       if (situacao(e, car) !== 'ready') return erro('errNotReady'); // com cliente, em conserto ou já reservado
       var cliente = texto(d.customer), prevista = texto(d.forDate);
@@ -303,6 +309,6 @@
   }
 
   raiz.Regras = { PERMISSOES: PERMISSOES, FOTOS: FOTOS, FOTOS_EXTRA: FOTOS_EXTRA, COMBUSTIVEL: COMBUSTIVEL,
-    pode: pode, achar: achar, emprestimoAberto: emprestimoAberto, situacao: situacao, diasFora: diasFora,
+    pode: pode, achar: achar, emprestimoAberto: emprestimoAberto, situacao: situacao, carrosPara: carrosPara, diasFora: diasFora,
     oleo: oleo, milhas: milhas, veContato: veContato, aplicar: aplicar };
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -297,7 +297,7 @@
       t('retired') + ' (' + aposentados.length + ')');
     encher();
     return moldura('cars', [soLeitura(u),
-      h('div', { class: 'titulo' }, h('h1', { tabindex: '-1' }, t('cars')), R.pode(u, 'editCar') && elo(t('addCar'), 'newcar')),
+      h('div', { class: 'titulo' }, h('h1', { tabindex: '-1' }, t('cars')), h('span', { class: 'acoes' }, R.pode(u, 'lend') && elo(t('handOutCar'), 'lend'), R.pode(u, 'lend') && elo(t('reserveCarBtn'), 'reserve', 'bt sec'), R.pode(u, 'editCar') && elo(t('addCar'), 'newcar'))),
       h('div', { class: 'ferramentas' }, filtros,
         h('input', { type: 'search', class: 'busca', placeholder: t('search'), 'aria-label': t('search'), value: busca, maxlength: 60, autocomplete: 'off',
           on: { input: function (ev) { busca = ev.target.value; encher(); } } })),
@@ -354,7 +354,7 @@
   function telaEmprestimos() {
     var ab = estado.loans.filter(function (l) { return !l.in; }).sort(function (a, b) { return a.out.at < b.out.at ? -1 : 1; });
     var fe = estado.loans.filter(function (l) { return l.in; }).sort(function (a, b) { return a.in.at < b.in.at ? 1 : -1; });
-    return moldura('loans', [h('h1', { tabindex: '-1' }, t('loans')),
+    return moldura('loans', [h('div', { class: 'titulo' }, h('h1', { tabindex: '-1' }, t('loans')), R.pode(eu(), 'lend') && elo(t('handOutCar'), 'lend')),
       h('section', {}, h('h2', {}, t('openTitle') + ' (' + ab.length + ')'), ab.length ? h('ul', { class: 'linhas' }, ab.map(linhaEmprestimo)) : h('p', { class: 'vazio' }, t('noOpen'))),
       h('section', {}, h('h2', {}, t('closedTitle') + ' (' + fe.length + ')'), fe.length ? h('ul', { class: 'linhas' }, fe.map(linhaEmprestimo)) : h('p', { class: 'vazio' }, t('noClosed')))]);
   }
@@ -445,11 +445,11 @@
       h('div', { class: 'fotos' }, R.FOTOS.map(caixa)),
       h('p', { class: 'sub' }, t('extra')), h('div', { class: 'fotos' }, R.FOTOS_EXTRA.map(caixa)));
   }
-  function camposRegistro(car, rotuloQuem, guarda) {
+  function camposRegistro(car, rotuloQuem, guarda, ref) {
     var alerta = h('p', { class: 'dica', role: 'status' });
-    var cxMi = entrada('', { inputmode: 'numeric', maxlength: 9, placeholder: car.miles === null ? '' : num(car.miles), on: { input: function () {
-      var v = R.milhas(cxMi.value);
-      alerta.textContent = v !== null && v < car.miles ? t('milesWarn', { n: num(car.miles) }) : '';
+    var cxMi = entrada('', { inputmode: 'numeric', maxlength: 9, placeholder: car && car.miles !== null ? num(car.miles) : '', on: { input: function () {
+      var v = R.milhas(cxMi.value), cc = ref ? ref.car : car;
+      alerta.textContent = cc && v !== null && v < cc.miles ? t('milesWarn', { n: num(cc.miles) }) : '';
     } } });
     var cm = campo('miles', t('miles'), cxMi); cm.append(alerta);
     var u = eu();
@@ -462,16 +462,41 @@
   }
   function resumoCarro(c) { return h('p', { class: 'resumo' }, h('span', { class: 'num' }, c.unit), h('b', {}, c.year + ' ' + c.model), placa(c)); }
 
+  function textoCarro(c) { return [c.unit, c.year + ' ' + c.model, c.plate, c.color].filter(Boolean).join(' · '); }
+  // Caixa de seleção do carro (entregar/reservar). onPick recebe o carro escolhido (ou null) e redesenha só o que depende dele.
+  function seletorCarro(lista, id, onPick) {
+    var sel = h('select', { required: true, on: { change: function () { onPick(R.achar(estado.cars, sel.value)); } } },
+      h('option', { value: '' }, t('chooseCar')),
+      lista.map(function (c) { return h('option', { value: c.id, selected: c.id === id }, textoCarro(c) + (c.reservedAt && !R.emprestimoAberto(estado, c.id) ? ' · ' + t('reservedFor', { who: c.reservedCustomer }) : '')); }));
+    return campo('carId', t('car'), sel, true);
+  }
+  function semCarros(aba) { return moldura(aba, [elo('← ' + t('cars'), 'cars', 'voltar'), h('p', { class: 'vazio' }, t('noCarsReady'))]); }
   function telaSaida(id) {
-    var c = carro(id), fotos = {};
-    if (!c || !R.pode(eu(), 'lend') || ['ready', 'reserved'].indexOf(R.situacao(estado, c)) < 0) return telaNada('cars');
-    // Carro reservado: o cliente chegou. Cliente e job já vêm da reserva (a entrega limpa a reserva).
-    return formulario('cars', 'car/' + id, t('lend'), [resumoCarro(c), c.reservedAt && h('p', { class: 'nota' }, t('fromReservation')), h('div', { class: 'campos' },
-      campo('customer', t('customer'), entrada(c.reservedCustomer)), campo('phone', t('phone'), entrada('', { type: 'tel', maxlength: 30 })),
-      campo('custCar', t('custCar'), entrada()), campo('custCity', t('custCity'), entrada('', { maxlength: 60 })), campo('job', t('job'), entrada(c.reservedJob, { maxlength: 30 })),
-      camposRegistro(c, t('repOut'), fotos))], t('lend'), async function (d) {
-      var r = await fazer('lend', Object.assign(d, { carId: id, photos: fotos })); if (r.ok) ir('car/' + id); return r;
+    if (!R.pode(eu(), 'lend')) return telaNada('cars');
+    var lista = R.carrosPara(estado, 'lend'), fotos = {}, ref = { car: id ? carro(id) : null };
+    if (id && (!ref.car || !lista.some(function (c) { return c.id === id; }))) return telaNada('cars');
+    if (!lista.length) return semCarros('cars');
+    var dep = h('div', { class: 'dep' }), cliente = entrada(''), job = entrada('', { maxlength: 30 }), sujo = { customer: false, job: false };
+    cliente.addEventListener('input', function () { sujo.customer = true; }); job.addEventListener('input', function () { sujo.job = true; });
+    var registro = camposRegistro(ref.car, t('repOut'), fotos, ref);
+    function escolhido(c) {
+      ref.car = c;
+      dep.replaceChildren.apply(dep, c ? [resumoCarro(c), c.reservedAt && h('p', { class: 'nota' }, t('fromReservation'))].filter(Boolean) : []);
+      // Reserva preenche cliente e job, mas nunca por cima do que a pessoa já digitou.
+      if (!sujo.customer) cliente.value = c && c.reservedCustomer || '';
+      if (!sujo.job) job.value = c && c.reservedJob || '';
+      var mi = document.getElementById('f-miles');
+      if (mi) { mi.placeholder = c && c.miles !== null ? num(c.miles) : ''; mi.dispatchEvent(new Event('input')); }
+    }
+    var seletor = seletorCarro(lista, id, escolhido);
+    var corpo = formulario('cars', id ? 'car/' + id : 'cars', t('lend'), [seletor, dep, h('div', { class: 'campos' },
+      campo('customer', t('customer'), cliente), campo('phone', t('phone'), entrada('', { type: 'tel', maxlength: 30 })),
+      campo('custCar', t('custCar'), entrada()), campo('custCity', t('custCity'), entrada('', { maxlength: 60 })), campo('job', t('job'), job),
+      registro)], t('lend'), async function (d) {
+      var r = await fazer('lend', Object.assign(d, { photos: fotos })); if (r.ok) ir('car/' + d.carId); return r;
     });
+    if (ref.car) escolhido(ref.car);
+    return corpo;
   }
   function telaVolta(id) {
     var l = R.achar(estado.loans, id), fotos = {};
@@ -526,14 +551,20 @@
   }
   // Reservar: só carro pronto. Sem telefone (a reserva não guarda dado de contato).
   function telaReservar(id) {
-    var c = carro(id);
-    if (!c || !R.pode(eu(), 'lend') || R.situacao(estado, c) !== 'ready') return telaNada('cars');
-    return formulario('cars', 'car/' + id, t('reserve'), [resumoCarro(c), h('p', { class: 'nota' }, t('reserveHelp')),
+    if (!R.pode(eu(), 'lend')) return telaNada('cars');
+    var lista = R.carrosPara(estado, 'reserve');
+    if (id && !lista.some(function (c) { return c.id === id; })) return telaNada('cars');
+    if (!lista.length) return semCarros('cars');
+    var dep = h('div', { class: 'dep' });
+    function escolhido(c) { dep.replaceChildren.apply(dep, c ? [resumoCarro(c)] : []); }
+    var corpo = formulario('cars', id ? 'car/' + id : 'cars', t('reserve'), [seletorCarro(lista, id, escolhido), dep, h('p', { class: 'nota' }, t('reserveHelp')),
       h('div', { class: 'campos' }, campo('customer', t('customer'), entrada()), campo('job', t('job'), entrada('', { maxlength: 30 })),
         campo('forDate', t('expectedOutLabel'), entrada('', { type: 'date' })),
         campo('note', t('notes'), h('textarea', { rows: 3, maxlength: 300 }), true))], t('reserve'), async function (d) {
-      var r = await fazer('reserveCar', Object.assign(d, { carId: id })); if (r.ok) ir('car/' + id); return r;
+      var r = await fazer('reserveCar', d); if (r.ok) ir('car/' + d.carId); return r;
     });
+    if (id) escolhido(carro(id));
+    return corpo;
   }
   async function desfazerBaixa(id, bt) {
     bt.disabled = true;

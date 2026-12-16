@@ -227,7 +227,7 @@
 
   // ---------- lista de carros ----------
   // Número cheio = o carro está na oficina. Número vazado = está com cliente.
-  function selo(s) { return h('span', { class: 'selo' }, t(s === 'ready' ? 'ready1' : s)); }
+  function selo(s) { return h('span', { class: 'selo' }, t(s === 'ready' || s === 'reserved' ? s + '1' : s)); }
   // Quadro (card) do carro. A cor da situação é reforçada pelo texto do selo, nunca sozinha.
   function quadroCarro(car) {
     var s = R.situacao(estado, car), loan = R.emprestimoAberto(estado, car.id), ol = R.oleo(car, Date.now());
@@ -247,6 +247,11 @@
         ve && loan.phone && h('span', {}, t('phone') + ': ' + loan.phone));
     } else if (s === 'repair') {
       extra = h('div', { class: 'q-fora' }, h('b', {}, car.repair.note), h('span', {}, t('since', { d: data(car.repair.since) })));
+    } else if (s === 'reserved') {
+      extra = h('div', { class: 'q-fora' }, h('b', {}, car.reservedCustomer),
+        car.reservedJob && h('span', {}, t('job') + ': ' + car.reservedJob),
+        car.reservedFor && h('span', {}, t('expectedOut', { d: diaTxt(car.reservedFor) })),
+        car.reservedNote && h('span', {}, car.reservedNote));
     } else if (s === 'retired') {
       extra = h('div', { class: 'q-fora' }, h('span', {}, t('retiredSince', { d: data(car.retiredAt) })), car.retiredNote && h('span', {}, car.retiredNote));
     }
@@ -260,7 +265,7 @@
     var u = eu(), lista = h('ul', { class: 'quadros' }), vazio = h('p', { class: 'vazio', role: 'status' });
     // Carros vendidos (aposentados) ficam fora da lista e das contagens; só aparecem no filtro discreto "Retired".
     var ativos = estado.cars.filter(function (c) { return !c.retiredAt; }), aposentados = estado.cars.filter(function (c) { return c.retiredAt; });
-    var cont = { all: ativos.length, ready: 0, out: 0, repair: 0 };
+    var cont = { all: ativos.length, ready: 0, reserved: 0, out: 0, repair: 0 };
     ativos.forEach(function (c) { cont[R.situacao(estado, c)]++; });
     var podeDesfazer = R.pode(u, 'team');
     function encher() {
@@ -268,7 +273,7 @@
       var l = (filtro === 'retired' ? aposentados : ativos).filter(function (c) {
         if (filtro !== 'all' && filtro !== 'retired' && R.situacao(estado, c) !== filtro) return false;
         var lo = R.emprestimoAberto(estado, c.id);
-        return !q || [c.unit, c.plate, c.model, c.color, c.year, lo && lo.customer, lo && lo.job].join(' ').toLowerCase().indexOf(q) >= 0;
+        return !q || [c.unit, c.plate, c.model, c.color, c.year, lo && lo.customer, lo && lo.job, c.reservedCustomer, c.reservedJob].join(' ').toLowerCase().indexOf(q) >= 0;
       }).sort(function (a, b) { return a.unit.localeCompare(b.unit, 'en', { numeric: true }); });
       lista.replaceChildren.apply(lista, l.map(function (c) {
         var li = quadroCarro(c);
@@ -285,7 +290,7 @@
       encher();
     }
     // Contagem por situação, grande no topo; tocar filtra e tocar de novo volta para "Todos".
-    var filtros = h('div', { class: 'filtros', role: 'group', 'aria-label': t('cars') }, ['ready', 'out', 'repair', 'all'].map(function (f) {
+    var filtros = h('div', { class: 'filtros', role: 'group', 'aria-label': t('cars') }, ['ready', 'reserved', 'out', 'repair', 'all'].map(function (f) {
       return h('button', { type: 'button', class: 'f-' + f, 'aria-pressed': String(filtro === f), on: { click: function () { escolherFiltro(f); } } }, h('b', {}, cont[f]), h('span', {}, t(f)));
     }));
     if (aposentados.length) botaoRet = h('button', { type: 'button', 'aria-pressed': String(filtro === 'retired'), on: { click: function () { escolherFiltro('retired'); } } },
@@ -318,13 +323,15 @@
     var s = R.situacao(estado, c), aberto = R.emprestimoAberto(estado, id), ol = R.oleo(c, Date.now());
     var passados = estado.loans.filter(function (l) { return l.carId === id && l.in; }).reverse();
     var acoes = [
-      s === 'ready' && R.pode(u, 'lend') && elo(t('lend'), 'lend/' + id),
+      (s === 'ready' || s === 'reserved') && R.pode(u, 'lend') && elo(t('lend'), 'lend/' + id),
+      s === 'ready' && R.pode(u, 'lend') && elo(t('reserve'), 'reserve/' + id, 'bt sec'),
+      s === 'reserved' && R.pode(u, 'lend') && botao(t('cancelReservation'), function (ev) { cancelarReserva(id, ev.target); }, 'bt sec'),
       s === 'out' && R.pode(u, 'takeBack') && elo(t('takeBack'), 'return/' + aberto.id),
       s === 'repair' && R.pode(u, 'repair') && botao(t('endRepair'), async function (ev) { ev.target.disabled = true; var r = await fazer('endRepair', { carId: id }); if (!r.ok) avisar(t(r.erro)); desenhar(); }),
       s === 'ready' && R.pode(u, 'repair') && elo(t('sendRepair'), 'repair/' + id, 'bt sec'),
       R.pode(u, 'editCar') && elo(t('editCar'), 'edit/' + id, 'bt sec'),
       // Vender o carro: só a administradora, e só sem cliente com ele (o banco confere igual).
-      !c.retiredAt && !aberto && R.pode(u, 'team') && elo(t('retire'), 'retire/' + id, 'bt sec'),
+      !c.retiredAt && !aberto && !c.reservedAt && R.pode(u, 'team') && elo(t('retire'), 'retire/' + id, 'bt sec'),
       c.retiredAt && R.pode(u, 'team') && botao(t('unretire'), function (ev) { desfazerBaixa(id, ev.target); }, 'bt sec')].filter(Boolean);
     return moldura('cars', [elo('← ' + t('cars'), 'cars', 'voltar'), soLeitura(u),
       h('div', { class: 'cabeca s-' + s }, h('span', { class: 'num' }, c.unit),
@@ -332,6 +339,9 @@
       acoes.length ? h('div', { class: 'acoes' }, acoes) : null,
       ol && h('p', { class: 'alerta' }, oleoTxt(ol)),
       c.repair && h('p', { class: 'alerta' }, c.repair.note + '. ' + t('since', { d: data(c.repair.since) })),
+      c.reservedAt && h('section', { class: 'bloco b-reserva' }, h('h2', {}, t('reservedBlock')),
+        ficha([[t('customer'), c.reservedCustomer], [t('job'), c.reservedJob], [t('expectedDay'), c.reservedFor && diaTxt(c.reservedFor)], [t('notes'), c.reservedNote],
+          [t('reservedOn'), data(c.reservedAt) + ' · ' + nome(c.reservedBy)]])),
       c.retiredAt && h('p', { class: 'alerta' }, t('retiredSince', { d: data(c.retiredAt) }) + (c.retiredNote ? '. ' + c.retiredNote : '')),
       h('div', { class: c.photo ? 'com-foto' : '' }, c.photo && miniatura('photo', c.photo),
         ficha([[t('color'), c.color], [t('miles'), mi(c.miles)], [t('oilNext'), c.oilNext && num(c.oilNext)], [t('oilNextDate'), c.oilNextDate && diaTxt(c.oilNextDate)],
@@ -454,10 +464,11 @@
 
   function telaSaida(id) {
     var c = carro(id), fotos = {};
-    if (!c || !R.pode(eu(), 'lend') || R.situacao(estado, c) !== 'ready') return telaNada('cars');
-    return formulario('cars', 'car/' + id, t('lend'), [resumoCarro(c), h('div', { class: 'campos' },
-      campo('customer', t('customer'), entrada()), campo('phone', t('phone'), entrada('', { type: 'tel', maxlength: 30 })),
-      campo('custCar', t('custCar'), entrada()), campo('custCity', t('custCity'), entrada('', { maxlength: 60 })), campo('job', t('job'), entrada('', { maxlength: 30 })),
+    if (!c || !R.pode(eu(), 'lend') || ['ready', 'reserved'].indexOf(R.situacao(estado, c)) < 0) return telaNada('cars');
+    // Carro reservado: o cliente chegou. Cliente e job já vêm da reserva (a entrega limpa a reserva).
+    return formulario('cars', 'car/' + id, t('lend'), [resumoCarro(c), c.reservedAt && h('p', { class: 'nota' }, t('fromReservation')), h('div', { class: 'campos' },
+      campo('customer', t('customer'), entrada(c.reservedCustomer)), campo('phone', t('phone'), entrada('', { type: 'tel', maxlength: 30 })),
+      campo('custCar', t('custCar'), entrada()), campo('custCity', t('custCity'), entrada('', { maxlength: 60 })), campo('job', t('job'), entrada(c.reservedJob, { maxlength: 30 })),
       camposRegistro(c, t('repOut'), fotos))], t('lend'), async function (d) {
       var r = await fazer('lend', Object.assign(d, { carId: id, photos: fotos })); if (r.ok) ir('car/' + id); return r;
     });
@@ -507,6 +518,23 @@
       var r = await fazer('editLoan', Object.assign(d, { loanId: id })); if (r.ok) ir('loan/' + id); return r;
     });
   }
+  async function cancelarReserva(id, bt) {
+    bt.disabled = true;
+    var r = await fazer('cancelReservation', { carId: id });
+    if (!r.ok) avisar(t(r.erro));
+    desenhar();
+  }
+  // Reservar: só carro pronto. Sem telefone (a reserva não guarda dado de contato).
+  function telaReservar(id) {
+    var c = carro(id);
+    if (!c || !R.pode(eu(), 'lend') || R.situacao(estado, c) !== 'ready') return telaNada('cars');
+    return formulario('cars', 'car/' + id, t('reserve'), [resumoCarro(c), h('p', { class: 'nota' }, t('reserveHelp')),
+      h('div', { class: 'campos' }, campo('customer', t('customer'), entrada()), campo('job', t('job'), entrada('', { maxlength: 30 })),
+        campo('forDate', t('expectedOutLabel'), entrada('', { type: 'date' })),
+        campo('note', t('notes'), h('textarea', { rows: 3, maxlength: 300 }), true))], t('reserve'), async function (d) {
+      var r = await fazer('reserveCar', Object.assign(d, { carId: id })); if (r.ok) ir('car/' + id); return r;
+    });
+  }
   async function desfazerBaixa(id, bt) {
     bt.disabled = true;
     var r = await fazer('unretireCar', { carId: id });
@@ -516,7 +544,7 @@
   // Confirmação: tela própria com o aviso do que acontece (nada é apagado, dá para desfazer) e botão explícito.
   function telaAposentar(id) {
     var c = carro(id);
-    if (!c || !R.pode(eu(), 'team') || c.retiredAt || R.emprestimoAberto(estado, id)) return telaNada('cars');
+    if (!c || !R.pode(eu(), 'team') || c.retiredAt || c.reservedAt || R.emprestimoAberto(estado, id)) return telaNada('cars');
     return formulario('cars', 'car/' + id, t('retire'), [resumoCarro(c), h('p', { class: 'nota' }, t('retireHelp')),
       h('div', { class: 'campos' }, campo('note', t('retireNote'), h('textarea', { rows: 2, maxlength: 200 }), true))], t('retire'), async function (d) {
       var r = await fazer('retireCar', Object.assign(d, { carId: id })); if (r.ok) ir('cars'); return r;
@@ -612,7 +640,7 @@
 
   // ---------- caminho ----------
   var ROTAS = { cars: telaCarros, car: telaCarro, loans: telaEmprestimos, loan: telaEmprestimo, editloan: telaEditarEmprestimo, lend: telaSaida, 'return': telaVolta,
-    repair: telaConserto, retire: telaAposentar, edit: telaEditar, newcar: function () { return telaEditar(null); }, history: telaHistorico, team: telaEquipe, newuser: telaNovaPessoa, code: telaConvite };
+    repair: telaConserto, reserve: telaReservar, retire: telaAposentar, edit: telaEditar, newcar: function () { return telaEditar(null); }, history: telaHistorico, team: telaEquipe, newuser: telaNovaPessoa, code: telaConvite };
   var rotaAntes = null;
   function desenhar() {
     document.documentElement.lang = lingua;

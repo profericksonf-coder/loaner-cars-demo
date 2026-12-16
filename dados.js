@@ -23,10 +23,13 @@
     var cars = modelos.map(function (m, i) {
       var n = String(i + 1).padStart(2, '0');
       return { id: 'c' + (i + 1), unit: n, model: m[0], year: m[1], color: m[2], plate: 'TST 01' + n, miles: m[3], oilNext: m[4],
-        vin: 'SAMPLEVIN00000' + n, reg: 'Jun 2027', county: 'Sample County', oilNextDate: null, photo: '', repair: null, retiredAt: null, retiredNote: null };
+        vin: 'SAMPLEVIN00000' + n, reg: 'Jun 2027', county: 'Sample County', oilNextDate: null, photo: '', repair: null, retiredAt: null, retiredNote: null,
+        reservedAt: null, reservedBy: null, reservedCustomer: null, reservedJob: null, reservedFor: null, reservedNote: null };
     });
     cars[4].repair = { note: 'Front brake pads', since: ha(3) };
     cars[10].repair = { note: 'Windshield crack', since: ha(1) };
+    // reservado para um cliente (dados inventados): não conta como pronto
+    Object.assign(cars[6], { reservedAt: ha(1), reservedBy: 'p2', reservedCustomer: 'Avery Sample', reservedJob: 'D-2087', reservedFor: new Date(agora + 2 * 864e5).toISOString().slice(0, 10), reservedNote: 'Picks up after lunch' });
     cars[12].retiredAt = ha(8); cars[12].retiredNote = 'Sold to a private buyer'; // vendido: fora da lista, nada apagado
     function loan(n, carId, customer, custCar, out, volta) {
       return { id: 'l' + n, carId: carId, customer: customer, custCity: 'Sample City, TX', phone: '(555) 555-010' + n, custCar: custCar, job: 'D-10' + n, createdBy: { 1: 'p2', 2: 'p3', 3: 'p3', 4: 'p2', 5: 'p2', 6: 'p3' }[n], out: out, in: volta || null };
@@ -50,7 +53,7 @@
         linha(11, 'takeBack', { unit: '01', who: 'Taylor Sample' }), linha(9, 'lend', { unit: '03', who: 'Casey Demo' }),
         linha(6, 'lend', { unit: '06', who: 'Morgan Test' }), linha(3, 'sendRepair', { unit: '05', note: 'Front brake pads' }),
         linha(2, 'lend', { unit: '08', who: 'Riley Sample' }), linha(1, 'sendRepair', { unit: '11', note: 'Windshield crack' }),
-        linha(0, 'lend', { unit: '12', who: 'Jamie Example' }), linha(8, 'retireCar', { unit: '13', note: 'Sold to a private buyer' })]
+        linha(0, 'lend', { unit: '12', who: 'Jamie Example' }), linha(1, 'reserveCar', { unit: '07', who: 'Avery Sample' }), linha(8, 'retireCar', { unit: '13', note: 'Sold to a private buyer' })]
     };
   };
 })(typeof self !== 'undefined' ? self : globalThis);

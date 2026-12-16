@@ -19,10 +19,15 @@
   }
   // A situação é calculada, nunca digitada: carro com empréstimo aberto está fora.
   // Carro vendido (aposentado) tem situação própria: não está pronto, nem fora, nem em conserto.
+  // Reservado = pronto, mas guardado para um cliente: não conta como pronto e não vai para conserto nem é vendido.
   function situacao(e, car) {
     if (emprestimoAberto(e, car.id)) return 'out';
     if (car.retiredAt) return 'retired';
-    return car.repair ? 'repair' : 'ready';
+    if (car.repair) return 'repair';
+    return car.reservedAt ? 'reserved' : 'ready';
+  }
+  function limparReserva(car) {
+    car.reservedAt = null; car.reservedBy = null; car.reservedCustomer = null; car.reservedJob = null; car.reservedFor = null; car.reservedNote = null;
   }
   function diasFora(loan, agora) {
     var a = new Date(loan.out.at), b = new Date(loan.in ? loan.in.at : agora);
@@ -75,7 +80,7 @@
   }
 
   var PRECISA = { lend: 'lend', takeBack: 'takeBack', sendRepair: 'repair', endRepair: 'repair',
-    editCar: 'editCar', addCar: 'editCar', editLoan: 'editLoan', retireCar: 'team', unretireCar: 'team', setPerm: 'team', setActive: 'team', addUser: 'team', newCode: 'team' };
+    editCar: 'editCar', addCar: 'editCar', editLoan: 'editLoan', reserveCar: 'lend', cancelReservation: 'lend', retireCar: 'team', unretireCar: 'team', setPerm: 'team', setActive: 'team', addUser: 'team', newCode: 'team' };
 
   // Telefone e cidade: só a administradora e quem LANÇOU a entrega no app (não o "Delivered by"); o banco aplica a mesma regra.
   function veContato(ator, loan) {
@@ -88,7 +93,7 @@
       var car = achar(e.cars, d.carId);
       if (!car) return erro('errCar');
       if (car.retiredAt) return erro('errRetired');
-      if (situacao(e, car) !== 'ready') return erro('errNotReady');
+      if (['ready', 'reserved'].indexOf(situacao(e, car)) < 0) return erro('errNotReady'); // reservado pode sair: é o cliente chegando
       if (!texto(d.customer)) return erro('errCustomer', 'customer');
       var falha = checarRegistro(d, agora, e.users);
       if (falha) return falha;
@@ -96,6 +101,7 @@
         custCar: texto(d.custCar), custCity: texto(d.custCity, 60), job: texto(d.job, 30), createdBy: ator.id, out: registroDe(d), in: null };
       e.loans.push(loan);
       car.miles = Math.max(car.miles, loan.out.miles);
+      limparReserva(car); // a reserva sai na mesma operação da entrega
       return { ok: true, id: loan.id, info: { unit: car.unit, who: loan.customer } };
     },
     takeBack: function (e, d, agora, ator) {
@@ -147,6 +153,7 @@
       }
       if (outMi !== null && inMi !== null && inMi < outMi) return erro('errMilesLess', 'inMiles');
       if (novo.id !== carAntes.id && novo.retiredAt) return erro('errRetired', 'carId'); // trocar PARA carro aposentado, nunca
+      if (novo.id !== carAntes.id && novo.reservedAt) return erro('errNotReady', 'carId'); // trocar PARA carro reservado, nunca
       if (novo.id !== carAntes.id && !loan.in && situacao(e, novo) !== 'ready') return erro('errNotReady', 'carId');
       var ve = veContato(ator, loan);
       var campos = [['customer', loan.customer, texto(d.customer)], ['car', carAntes.unit, novo.unit],
@@ -190,6 +197,7 @@
       if (!car) return erro('errCar');
       if (car.retiredAt) return erro('errRetired');
       if (emprestimoAberto(e, car.id)) return erro('errNotReady'); // com cliente: primeiro tem que ser recebido
+      if (car.reservedAt) return erro('errNotReady'); // reservado: cancela a reserva antes de vender
       var nota = texto(d.note, 200);
       car.retiredAt = new Date(agora).toISOString(); car.retiredNote = nota || null;
       return { ok: true, id: car.id, info: nota ? { unit: car.unit, note: nota } : { unit: car.unit } };
@@ -200,6 +208,27 @@
       if (!car.retiredAt) return erro('errNothing');
       car.retiredAt = null; car.retiredNote = null;
       return { ok: true, id: car.id, info: { unit: car.unit } };
+    },
+    // Reservar: só carro pronto. Guarda cliente, job, data prevista e observação (sem telefone); quem tem 'lend' reserva e cancela.
+    reserveCar: function (e, d, agora, ator) {
+      var car = achar(e.cars, d.carId);
+      if (!car) return erro('errCar');
+      if (car.retiredAt) return erro('errRetired');
+      if (situacao(e, car) !== 'ready') return erro('errNotReady'); // com cliente, em conserto ou já reservado
+      var cliente = texto(d.customer), prevista = texto(d.forDate);
+      if (!cliente) return erro('errCustomer', 'customer');
+      if (prevista && !dia(prevista)) return erro('errDay', 'forDate');
+      car.reservedAt = new Date(agora).toISOString(); car.reservedBy = ator.id; car.reservedCustomer = cliente;
+      car.reservedJob = texto(d.job, 30) || null; car.reservedFor = dia(prevista); car.reservedNote = texto(d.note, 300) || null;
+      return { ok: true, id: car.id, info: { unit: car.unit, who: cliente } };
+    },
+    cancelReservation: function (e, d) {
+      var car = achar(e.cars, d.carId);
+      if (!car) return erro('errCar');
+      if (!car.reservedAt) return erro('errNothing');
+      var quem = car.reservedCustomer;
+      limparReserva(car);
+      return { ok: true, id: car.id, info: { unit: car.unit, who: quem } };
     },
     addCar: function (e, d) { return salvarCarro(e, d, null); },
     editCar: function (e, d) {

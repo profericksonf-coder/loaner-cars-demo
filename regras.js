@@ -5,6 +5,9 @@
   var PERMISSOES = ['lend', 'takeBack', 'repair', 'editCar', 'editLoan', 'history'];
   var FOTOS = ['lf', 'rf', 'lr', 'rr', 'dash'];
   var FOTOS_EXTRA = ['x1', 'x2', 'wash', 'receipt'];
+  var MAX_EXTRAS = 20; // x1..x20: o botão "+ Add photo" acrescenta uma caixa por toque
+  // Nome de foto aceito: as cinco obrigatórias, wash, receipt e x1..x20 (mesma regra de private.checar no banco).
+  function fotoValida(k) { return FOTOS.indexOf(k) >= 0 || k === 'wash' || k === 'receipt' || /^x([1-9]|1[0-9]|20)$/.test(k); }
   var COMBUSTIVEL = ['E', '1/8', '1/4', '3/8', '1/2', '5/8', '3/4', '7/8', 'F'];
   var ALERTA_OLEO = 500, ALERTA_OLEO_DIAS = 14;
 
@@ -76,8 +79,8 @@
     var p = achar(pessoas, d.repId);
     if (!p || !p.active) return erro('errRep', 'repId');
     // Carro que quebrou pode voltar sem fotos (guincho); as que vierem têm de ter nome de foto válido.
-    if (folga ? Object.keys(d.photos || {}).some(function (f) { return FOTOS.concat(FOTOS_EXTRA).indexOf(f) < 0; })
-      : !FOTOS.every(function (f) { return d.photos && d.photos[f]; })) return erro('errPhotos', 'photos');
+    if (Object.keys(d.photos || {}).some(function (f) { return !fotoValida(f); })
+      || (!folga && !FOTOS.every(function (f) { return d.photos && d.photos[f]; }))) return erro('errPhotos', 'photos');
     return null;
   }
   function registroDe(d) {
@@ -308,7 +311,7 @@
     return { ok: true, estado: e, id: r.id };
   }
 
-  raiz.Regras = { PERMISSOES: PERMISSOES, FOTOS: FOTOS, FOTOS_EXTRA: FOTOS_EXTRA, COMBUSTIVEL: COMBUSTIVEL,
+  raiz.Regras = { PERMISSOES: PERMISSOES, FOTOS: FOTOS, FOTOS_EXTRA: FOTOS_EXTRA, MAX_EXTRAS: MAX_EXTRAS, fotoValida: fotoValida, COMBUSTIVEL: COMBUSTIVEL,
     pode: pode, achar: achar, emprestimoAberto: emprestimoAberto, situacao: situacao, carrosPara: carrosPara, diasFora: diasFora,
     oleo: oleo, milhas: milhas, veContato: veContato, aplicar: aplicar };
 })(typeof self !== 'undefined' ? self : globalThis);

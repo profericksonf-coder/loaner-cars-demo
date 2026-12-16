@@ -358,8 +358,11 @@
       h('section', {}, h('h2', {}, t('openTitle') + ' (' + ab.length + ')'), ab.length ? h('ul', { class: 'linhas' }, ab.map(linhaEmprestimo)) : h('p', { class: 'vazio' }, t('noOpen'))),
       h('section', {}, h('h2', {}, t('closedTitle') + ' (' + fe.length + ')'), fe.length ? h('ul', { class: 'linhas' }, fe.map(linhaEmprestimo)) : h('p', { class: 'vazio' }, t('noClosed')))]);
   }
+  // Nome legível de uma foto: as fixas vêm de textos.js; x3..x20 viram "Extra N".
+  function rotuloFoto(f) { var m = /^x(\d+)$/.exec(f); return T[f] || !m ? t(f) : t('extraN', { n: m[1] }); }
+  function ordemFoto(f) { var m = /^x(\d+)$/.exec(f); return m ? +m[1] : 100 + R.FOTOS_EXTRA.indexOf(f); }
   function miniatura(f, v) {
-    return h('figure', { class: 'foto' + (v ? ' tem' : ''), 'data-foto': v || null }, h('span', {}, t(v ? 'loading' : 'noPhoto')), h('figcaption', {}, t(f)));
+    return h('figure', { class: 'foto' + (v ? ' tem' : ''), 'data-foto': v || null }, h('span', {}, t(v ? 'loading' : 'noPhoto')), h('figcaption', {}, rotuloFoto(f)));
   }
   // As fotos são privadas: pede endereços temporários e só então mostra.
   async function mostrarFotos() {
@@ -376,7 +379,8 @@
   }
   function lado(titulo, r, quem) {
     if (!r) return h('section', { class: 'lado falta' }, h('h2', {}, titulo), h('p', { class: 'vazio' }, t('notBack')));
-    var extras = R.FOTOS_EXTRA.filter(function (f) { return r.photos[f]; });
+    var extras = Object.keys(r.photos || {}).filter(function (f) { return R.FOTOS.indexOf(f) < 0 && R.fotoValida(f); })
+      .sort(function (a, b) { return ordemFoto(a) - ordemFoto(b); });
     return h('section', { class: 'lado' }, h('h2', {}, titulo),
       ficha([[t('when'), data(r.at, !r.semHora)], [quem, quemFez(r)], [t('miles'), mi(r.miles)], [t('fuel'), r.fuel], [t('notes'), r.notes]]),
       h('div', { class: 'fotos' }, R.FOTOS.concat(extras).map(function (f) { return miniatura(f, r.photos[f]); })));
@@ -437,13 +441,20 @@
       guarda[f] = arq;
       mostra.replaceChildren(h('img', { src: URL.createObjectURL(arq), alt: '' }));
     } } });
-    return h('label', { class: 'pega-foto' }, inp, mostra, h('span', {}, t(f)));
+    return h('label', { class: 'pega-foto' }, inp, mostra, h('span', {}, rotuloFoto(f)));
   }
   function grupoFotos(guarda) {
     function caixa(f) { return caixaFoto(f, guarda); }
+    var grade = h('div', { class: 'fotos' }, R.FOTOS_EXTRA.map(caixa)), proxima = 3;
+    // Cada toque acrescenta a próxima caixa xN livre (x3..x20); o botão some ao chegar no limite.
+    var mais = h('button', { type: 'button', class: 'bt sec', on: { click: function () {
+      if (proxima > R.MAX_EXTRAS) return;
+      grade.appendChild(caixa('x' + proxima)); proxima++;
+      if (proxima > R.MAX_EXTRAS) mais.hidden = true;
+    } } }, t('addPhotoMore'));
     return h('fieldset', { class: 'campo largo', 'data-campo': 'photos' }, h('legend', {}, t('photos')),
       h('div', { class: 'fotos' }, R.FOTOS.map(caixa)),
-      h('p', { class: 'sub' }, t('extra')), h('div', { class: 'fotos' }, R.FOTOS_EXTRA.map(caixa)));
+      h('p', { class: 'sub' }, t('extra')), grade, mais);
   }
   function camposRegistro(car, rotuloQuem, guarda, ref) {
     var alerta = h('p', { class: 'dica', role: 'status' });

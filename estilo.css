@@ -32,6 +32,8 @@ button, summary { cursor: pointer; }
 .bt:hover { background: var(--marca2); }
 .bt.sec { background: var(--papel); color: var(--tinta); box-shadow: inset 0 0 0 1px var(--contorno); }
 .bt.sec:hover { background: var(--suave); }
+.bt[hidden] { display: none; }
+.pega-foto ~ .bt, .fotos + .bt { margin-top: 10px; }
 .bt:disabled { opacity: .55; cursor: default; }
 .bt.peq { font-size: 15px; padding: 0 14px; }
 

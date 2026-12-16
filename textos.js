@@ -53,7 +53,7 @@
     photos: ['Required photos', 'Fotos obligatorias'], extra: ['Extra photos (optional)', 'Fotos extra (opcional)'],
     lf: ['Left front', 'Frente izquierdo'], rf: ['Right front', 'Frente derecho'], lr: ['Left rear', 'Atrás izquierdo'], rr: ['Right rear', 'Atrás derecho'],
     dash: ['Dashboard', 'Tablero'], x1: ['Damage 1', 'Daño 1'], x2: ['Damage 2', 'Daño 2'], wash: ['Car wash', 'Lavado'], receipt: ['Gas receipt', 'Recibo de gasolina'],
-    addPhoto: ['Add photo', 'Agregar foto'], noPhoto: ['No photo', 'Sin foto'],
+    addPhoto: ['Add photo', 'Agregar foto'], addPhotoMore: ['+ Add photo', '+ Agregar foto'], extraN: ['Extra {n}', 'Extra {n}'], noPhoto: ['No photo', 'Sin foto'],
     milesWarn: ['That is below the last reading of {n} mi. Check the dashboard.', 'Es menor que la última lectura de {n} mi. Revisa el tablero.'],
     current: ['With customer now', 'Con cliente ahora'], past: ['Past loans', 'Préstamos anteriores'],
     noPast: ['No past loans for this car yet.', 'Este carro aún no tiene préstamos anteriores.'],

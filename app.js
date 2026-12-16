@@ -481,7 +481,7 @@
     var registro = camposRegistro(ref.car, t('repOut'), fotos, ref);
     function escolhido(c) {
       ref.car = c;
-      dep.replaceChildren.apply(dep, c ? [resumoCarro(c), c.reservedAt && h('p', { class: 'nota' }, t('fromReservation'))].filter(Boolean) : []);
+      dep.replaceChildren.apply(dep, c ? [c.reservedAt && h('p', { class: 'nota' }, t('fromReservation'))].filter(Boolean) : []);
       // Reserva preenche cliente e job, mas nunca por cima do que a pessoa já digitou.
       if (!sujo.customer) cliente.value = c && c.reservedCustomer || '';
       if (!sujo.job) job.value = c && c.reservedJob || '';
@@ -556,7 +556,7 @@
     if (id && !lista.some(function (c) { return c.id === id; })) return telaNada('cars');
     if (!lista.length) return semCarros('cars');
     var dep = h('div', { class: 'dep' });
-    function escolhido(c) { dep.replaceChildren.apply(dep, c ? [resumoCarro(c)] : []); }
+    function escolhido(c) { dep.replaceChildren.apply(dep, []); }
     var corpo = formulario('cars', id ? 'car/' + id : 'cars', t('reserve'), [seletorCarro(lista, id, escolhido), dep, h('p', { class: 'nota' }, t('reserveHelp')),
       h('div', { class: 'campos' }, campo('customer', t('customer'), entrada()), campo('job', t('job'), entrada('', { maxlength: 30 })),
         campo('forDate', t('expectedOutLabel'), entrada('', { type: 'date' })),
